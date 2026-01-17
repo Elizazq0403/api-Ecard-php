@@ -1,0 +1,51 @@
+<?php
+declare(strict_types=1);
+
+// Solo constantes y configuración
+define('DB_CONFIG', [
+    'host' => '162.241.61.135',
+    'user' => 'asherind_web-z',
+    'pass' => 'Web-Z2025*',
+    'name' => 'asherind_web-z',
+    'port' => 3306
+]);
+
+// Otras constantes si las necesitas
+define('API_BASE_PATH', '/Api-Dcard/');
+
+// ==============================
+// VERIFICACIÓN DE CONEXIÓN A DB
+// ==============================
+function test_db_connection(): string {
+    try {
+        $config = DB_CONFIG;
+        $conn = new mysqli(
+            $config['host'],
+            $config['user'],
+            $config['pass'],
+            $config['name'],
+            $config['port']
+        );
+        
+        if ($conn->connect_errno) {
+            return "❌ Error DB: " . $conn->connect_error;
+        }
+        
+        // Obtener versión de MySQL
+        $result = $conn->query("SELECT VERSION() as version");
+        $version = $result->fetch_assoc()['version'];
+        $conn->close();
+        
+        return "✅ Conectado a MySQL $version";
+        
+    } catch (Exception $e) {
+        return "❌ Exception: " . $e->getMessage();
+    }
+}
+
+// Mostrar mensaje SOLO si se ejecuta directamente
+if (php_sapi_name() === 'cli' && basename(__FILE__) === 'config.php') {
+    echo "🔧 Probando conexión a DB...\n";
+    echo test_db_connection() . "\n";
+}
+?>
