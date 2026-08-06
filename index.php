@@ -128,6 +128,15 @@ try {
                 generar_vcf($slug);
             }
             break;
+        case 'sectores':
+            require_once __DIR__ . '/sectores.php';
+            handle_sectores_route($method, $segments);
+            break;
+            
+        case 'directorio':
+            require_once __DIR__ . '/directorio.php';
+            handle_directorio_route($method, $segments);
+            break;
             
         default:
             error_response('Endpoint no encontrado: ' . $first_segment, 404);

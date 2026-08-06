@@ -1,17 +1,32 @@
 <?php
 declare(strict_types=1);
 
-// Solo constantes y configuración
 define('DB_CONFIG', [
-    'host' => '162.241.61.135',
+    'host' => '162.241.61.135',  //para trabajar en local desde el equipo
+    //'host' => 'localhost', // para subir a hostgator
     'user' => 'asherind_web-z',
     'pass' => 'Web-Z2025*',
     'name' => 'asherind_web-z',
     'port' => 3306
 ]);
 
+
 // Otras constantes si las necesitas
-define('API_BASE_PATH', '/Api-Dcard/');
+define('API_BASE_PATH', '/Api-Dcard/'); // ← Cambiar según tu estructura
+
+// ==================== CORS ====================
+// Permitir solo tu frontend (tudcard.com)
+header('Access-Control-Allow-Origin: https://tudcard.com');
+header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Access-Control-Allow-Credentials: true');
+
+
+// Preflight OPTIONS
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(200);
+    exit(0);
+}
 
 // ==============================
 // VERIFICACIÓN DE CONEXIÓN A DB
@@ -45,7 +60,7 @@ function test_db_connection(): string {
 
 // Mostrar mensaje SOLO si se ejecuta directamente
 if (php_sapi_name() === 'cli' && basename(__FILE__) === 'config.php') {
-    echo "🔧 Probando conexión a DB...\n";
-    echo test_db_connection() . "\n";
+    echo "<h2>🔧 Probando conexión a DB...</h2>";
+    echo "<p>" . test_db_connection() . "</p>";
 }
 ?>

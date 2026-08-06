@@ -8,8 +8,9 @@ function handle_personas_route(string $method, array $segments): void {
     if (count($segments) === 1 && $method === 'POST') {
         $data = get_request_json();
         
+        // 🌟 'link_linkedin' añadido a campos requeridos
         $required = ['nombre', 'celular', 'link_foto', 'cargo', 'correo_electronico',
-                    'link_whatsapp', 'link_facebook', 'link_instagram', 
+                    'link_whatsapp', 'link_facebook', 'link_instagram', 'link_linkedin', 
                     'link_pagina_web', 'nombre_usuario_url'];
         
         foreach ($required as $field) {
@@ -18,15 +19,17 @@ function handle_personas_route(string $method, array $segments): void {
             }
         }
         
+        // 🌟 Consulta INSERT modificada
         $stmt = $conn->prepare("
             INSERT INTO Persona (
                 nombre, celular, link_foto, cargo, correo_electronico,
-                link_whatsapp, link_facebook, link_instagram, link_pagina_web, nombre_usuario_url
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                link_whatsapp, link_facebook, link_instagram, link_linkedin, link_pagina_web, nombre_usuario_url
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         
+        // sssssssssss (11 strings)
         $stmt->bind_param(
-            'ssssssssss',
+            'sssssssssss',
             $data['nombre'],
             $data['celular'],
             $data['link_foto'],
@@ -35,6 +38,7 @@ function handle_personas_route(string $method, array $segments): void {
             $data['link_whatsapp'],
             $data['link_facebook'],
             $data['link_instagram'],
+            $data['link_linkedin'],
             $data['link_pagina_web'],
             $data['nombre_usuario_url']
         );
@@ -61,6 +65,7 @@ function handle_personas_route(string $method, array $segments): void {
         $id = (int)$segments[1];
         $data = get_request_json();
         
+        // 🌟 Consulta UPDATE modificada
         $stmt = $conn->prepare("
             UPDATE Persona SET
                 nombre = ?,
@@ -71,13 +76,15 @@ function handle_personas_route(string $method, array $segments): void {
                 link_whatsapp = ?,
                 link_facebook = ?,
                 link_instagram = ?,
+                link_linkedin = ?,
                 link_pagina_web = ?,
                 nombre_usuario_url = ?
             WHERE id = ?
         ");
         
+        // sssssssssssi (11 strings + 1 entero para el ID)
         $stmt->bind_param(
-            'ssssssssssi',
+            'sssssssssssi',
             $data['nombre'],
             $data['celular'],
             $data['link_foto'],
@@ -86,6 +93,7 @@ function handle_personas_route(string $method, array $segments): void {
             $data['link_whatsapp'],
             $data['link_facebook'],
             $data['link_instagram'],
+            $data['link_linkedin'],
             $data['link_pagina_web'],
             $data['nombre_usuario_url'],
             $id
@@ -114,6 +122,8 @@ function handle_personas_route(string $method, array $segments): void {
     // GET /api/personas/slug/{slug}
     elseif (count($segments) === 3 && $segments[1] === 'slug' && $method === 'GET') {
         $slug = $segments[2];
+        
+        // 🌟 link_linkedin añadido a la selección individual
         $stmt = $conn->prepare("
             SELECT 
                 nombre,
@@ -121,7 +131,8 @@ function handle_personas_route(string $method, array $segments): void {
                 link_foto,
                 cargo,
                 correo_electronico,
-                link_whatsapp
+                link_whatsapp,
+                link_linkedin
             FROM Persona
             WHERE nombre_usuario_url = ?
         ");
@@ -175,6 +186,7 @@ function handle_personas_route(string $method, array $segments): void {
         }
         
         // Consultar Persona
+        // 🌟 link_linkedin añadido a la selección del perfil unificado para React
         $stmt2 = $conn->prepare("
             SELECT 
                 id_persona,
@@ -187,6 +199,7 @@ function handle_personas_route(string $method, array $segments): void {
                 nombre_usuario_url,
                 link_facebook,
                 link_instagram,
+                link_linkedin,
                 link_pagina_web
             FROM Persona
             WHERE nombre_usuario_url = ?
