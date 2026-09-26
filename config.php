@@ -5,7 +5,7 @@ define('DB_CONFIG', [
     'host' => '162.241.61.135',  //para trabajar en local desde el equipo
     //'host' => 'localhost', // para subir a hostgator
     'user' => 'asherind_web-z',
-    'pass' => 'Web-Z2025*',
+    'pass' => 'Web-Z2026*',
     'name' => 'asherind_web-z',
     'port' => 3306
 ]);
@@ -15,17 +15,28 @@ define('DB_CONFIG', [
 define('API_BASE_PATH', '/Api-Dcard/'); // ← Cambiar según tu estructura
 
 // ==================== CORS ====================
-// Permitir solo tu frontend (tudcard.com)
-header('Access-Control-Allow-Origin: https://tudcard.com');
+
+$allowedOrigins = [
+    'http://localhost:3000',
+    'https://tudcard.com',
+];
+
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+
+if (in_array($origin, $allowedOrigins, true)) {
+    header("Access-Control-Allow-Origin: {$origin}");
+    header('Vary: Origin');
+}
+
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 header('Access-Control-Allow-Credentials: true');
 
+// ==================== PRE-FLIGHT OPTIONS ====================
 
-// Preflight OPTIONS
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit(0);
+    http_response_code(204);
+    exit;
 }
 
 // ==============================

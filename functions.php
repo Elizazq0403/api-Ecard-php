@@ -6,11 +6,13 @@ require_once __DIR__ . '/config.php';
 // ==============================
 // FUNCIONES DE CONEXIÓN
 // ==============================
-function get_db_connection(): mysqli {
+function get_db_connection(): mysqli
+{
     static $connection = null;
-    
+
     if ($connection === null || !$connection->ping()) {
         $config = DB_CONFIG;
+
         $connection = new mysqli(
             $config['host'],
             $config['user'],
@@ -18,21 +20,22 @@ function get_db_connection(): mysqli {
             $config['name'],
             $config['port']
         );
-        
+
         if ($connection->connect_errno) {
-            http_response_code(500);
-            echo json_encode([
-                'error' => true,
-                'message' => 'Database connection failed',
-                'code' => $connection->connect_errno,
-                'detail' => $connection->connect_error
-            ], JSON_UNESCAPED_UNICODE);
-            exit(1);
+            error_log(
+                'Database connection failed: ' .
+                $connection->connect_error
+            );
+
+            error_response(
+                'No fue posible conectar con la base de datos.',
+                500
+            );
         }
-        
+
         $connection->set_charset('utf8mb4');
     }
-    
+
     return $connection;
 }
 

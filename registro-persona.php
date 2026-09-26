@@ -1,151 +1,425 @@
 <?php
+
 declare(strict_types=1);
 
-// --- 1. CONFIGURACIÓN DE CABECERAS PARA API ---
-header("Content-Type: application/json; charset=UTF-8");
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
+require_once __DIR__ . '/functions.php';
 
-// Manejo de peticiones OPTIONS (Preflight) para CORS
+// ============================================================
+// CONFIGURACIÓN DE RESPUESTA
+// ============================================================
+
+header('Content-Type: application/json; charset=utf-8');
+
+// ============================================================
+// MANEJO DE OPTIONS
+// ============================================================
+// CORS ya se maneja en config.php.
+// Este archivo solamente finaliza el preflight si llega hasta aquí.
+
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
+    http_response_code(204);
     exit;
 }
 
-/**
- * Función principal para manejar la ruta de persona
- */
-function handle_persona_route(string $method, array $input): void {
-    // Asegúrate de que esta función exista en tu archivo de conexión
-    $conn = get_db_connection();
-    
-    $formData = $input['formData'] ?? null;
-    $nombre_usuario_url = $input['nombre_usuario_url'] ?? null; 
+// ============================================================
+// VALIDAR MÉTODO
+// ============================================================
 
-    if ($method === 'POST' && $formData) {
-        // Mapeo de campos desde el formulario
-        $id_persona = $formData['id_persona'] ?? null;
-        $nombre = $formData['nombre'] ?? null;
-        $celular = $formData['celular'] ?? null;
-        $correo = $formData['correo_electronico'] ?? null;
-        $cargo = $formData['cargo'] ?? null;
-        $id_empresa = $formData['id_empresa'] ?? null;
-        
-        // Enlaces sociales y multimedia
-        $link_foto = $formData['link_foto'] ?? null;
-        $link_whatsapp = $formData['link_whatsapp'] ?? null;
-        $link_facebook = $formData['link_facebook'] ?? null;
-        $link_instagram = $formData['link_instagram'] ?? null;
-        $link_linkedin = $formData['link_linkedin'] ?? null; // 🌟 Nuevo campo añadido
-        $link_pagina_web = $formData['link_pagina_web'] ?? null;
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    error_response(
+        'Método no permitido.',
+        405
+    );
+}
 
-        if ($id_persona) {
-            // --- ACTUALIZACIÓN (UPDATE) ---
-            $stmt = $conn->prepare("
-                UPDATE persona SET 
-                    nombre = ?, 
-                    celular = ?, 
-                    correo_electronico = ?, 
-                    cargo = ?, 
-                    link_foto = ?, 
-                    link_whatsapp = ?, 
-                    link_facebook = ?, 
-                    link_instagram = ?, 
-                    link_linkedin = ?, 
-                    link_pagina_web = ?
-                WHERE nombre_usuario_url = ?
-            ");
+// ============================================================
+// OBTENER DATOS JSON
+// ============================================================
 
-            // Se agregó una 's' adicional (ahora son 11 strings)
-            $stmt->bind_param(
-                'sssssssssss', 
-                $nombre, $celular, $correo, $cargo, 
-                $link_foto, $link_whatsapp, $link_facebook, 
-                $link_instagram, $link_linkedin, $link_pagina_web, 
-                $nombre_usuario_url
-            );
-            
-            if ($stmt->execute()) {
-                echo json_encode(['status' => 'success', 'message' => 'Perfil actualizado correctamente']);
-            } else {
-                http_response_code(500);
-                echo json_encode(['status' => 'error', 'message' => 'Error al actualizar: ' . $conn->error]);
-            }
+$data = get_request_json();
 
-        } else {
-            // --- INSERCIÓN (INSERT) ---
-            if (!$nombre_usuario_url) {
-                http_response_code(400);
-                echo json_encode(['status' => 'error', 'message' => 'El identificador nombre_usuario_url es obligatorio']);
-                return;
-            }
+// ============================================================
+// FUNCIÓN PARA CAMPOS OPCIONALES
+// ============================================================
 
-            $stmt = $conn->prepare("
-                INSERT INTO persona (
-                    nombre, celular, correo_electronico, cargo, 
-                    link_foto, link_whatsapp, link_facebook, 
-                    link_instagram, link_linkedin, link_pagina_web, 
-                    nombre_usuario_url, id_empresa, activo
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-            ");
+function get_optional_string(
+    array $data,
+    string $field
+): ?string {
+    if (
+        !array_key_exists($field, $data) ||
+        $data[$field] === null
+    ) {
+        return null;
+    }
 
-            // Se agregó una 's' adicional (ahora son 11 strings + 1 entero = sssssssssssi)
-            $stmt->bind_param(
-                'sssssssssssi', 
-                $nombre, $celular, $correo, $cargo, 
-                $link_foto, $link_whatsapp, $link_facebook, 
-                $link_instagram, $link_linkedin, $link_pagina_web, 
-                $nombre_usuario_url, $id_empresa
-            );
+    $value = trim((string) $data[$field]);
 
-            if ($stmt->execute()) {
-                http_response_code(201);
-                echo json_encode([
-                    'status' => 'success', 
-                    'message' => 'Persona creada con éxito', 
-                    'id' => $conn->insert_id
-                ]);
-            } else {
-                http_response_code(500);
-                echo json_encode(['status' => 'error', 'message' => 'Error al crear: ' . $conn->error]);
-            }
-        }
-    } else {
-        http_response_code(405);
-        echo json_encode(['status' => 'error', 'message' => 'Método no permitido o datos inválidos']);
+    return $value === '' ? null : $value;
+}
+
+// ============================================================
+// CAMPOS OPCIONALES
+// ============================================================
+
+$nombre = get_optional_string($data, 'nombre');
+
+$celular = get_optional_string(
+    $data,
+    'celular'
+);
+
+$link_foto = get_optional_string(
+    $data,
+    'link_foto'
+);
+
+$cargo = get_optional_string(
+    $data,
+    'cargo'
+);
+
+$correo_electronico = get_optional_string(
+    $data,
+    'correo_electronico'
+);
+
+$link_whatsapp = get_optional_string(
+    $data,
+    'link_whatsapp'
+);
+
+$link_facebook = get_optional_string(
+    $data,
+    'link_facebook'
+);
+
+$link_instagram = get_optional_string(
+    $data,
+    'link_instagram'
+);
+
+$link_linkedin = get_optional_string(
+    $data,
+    'link_linkedin'
+);
+
+$link_pagina_web = get_optional_string(
+    $data,
+    'link_pagina_web'
+);
+
+$link_dcard = get_optional_string(
+    $data,
+    'link_dcard'
+);
+
+// ============================================================
+// CAMPOS OBLIGATORIOS
+// ============================================================
+
+// ------------------------------------------------------------
+// nombre_usuario_url
+// ------------------------------------------------------------
+
+$nombre_usuario_url = get_optional_string(
+    $data,
+    'nombre_usuario_url'
+);
+
+if ($nombre_usuario_url === null) {
+    error_response(
+        'El campo nombre_usuario_url es obligatorio.',
+        400
+    );
+}
+
+// Validar formato del slug
+if (
+    !preg_match(
+        '/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
+        $nombre_usuario_url
+    )
+) {
+    error_response(
+        'El nombre_usuario_url no tiene un formato válido.',
+        400
+    );
+}
+
+// ------------------------------------------------------------
+// id_empresa
+// ------------------------------------------------------------
+
+if (
+    !array_key_exists('id_empresa', $data) ||
+    filter_var(
+        $data['id_empresa'],
+        FILTER_VALIDATE_INT
+    ) === false
+) {
+    error_response(
+        'El campo id_empresa es obligatorio y debe ser un número entero.',
+        400
+    );
+}
+
+$id_empresa = (int) $data['id_empresa'];
+
+if ($id_empresa <= 0) {
+    error_response(
+        'El id_empresa debe ser mayor que cero.',
+        400
+    );
+}
+
+// ============================================================
+// VALIDAR CORREO
+// ============================================================
+
+if (
+    $correo_electronico !== null &&
+    !filter_var(
+        $correo_electronico,
+        FILTER_VALIDATE_EMAIL
+    )
+) {
+    error_response(
+        'El correo electrónico no es válido.',
+        400
+    );
+}
+
+// ============================================================
+// VALIDAR URLS
+// ============================================================
+
+$urlFields = [
+    'link_foto' => $link_foto,
+    'link_whatsapp' => $link_whatsapp,
+    'link_facebook' => $link_facebook,
+    'link_instagram' => $link_instagram,
+    'link_linkedin' => $link_linkedin,
+    'link_pagina_web' => $link_pagina_web,
+    'link_dcard' => $link_dcard,
+];
+
+foreach ($urlFields as $field => $value) {
+    if (
+        $value !== null &&
+        !filter_var($value, FILTER_VALIDATE_URL)
+    ) {
+        error_response(
+            "El campo {$field} no contiene una URL válida.",
+            400
+        );
     }
 }
 
-// --- 2. LÓGICA DE EJECUCIÓN (PRUEBA VS REAL) ---
+// ============================================================
+// CONEXIÓN A BASE DE DATOS
+// ============================================================
 
-$method = $_SERVER['REQUEST_METHOD'];
-$rawInput = file_get_contents('php://input');
-$input = json_decode($rawInput, true);
+$conn = get_db_connection();
 
-// Si entras desde el navegador (GET) y no hay datos, cargamos los datos de prueba
-if ($method === 'GET') {
-    echo "<h1>Modo Prueba: Enviando datos de Elizabeth Zapata...</h1>";
-    $testInput = [
-        "nombre_usuario_url" => "elizabeth-zapata",
-        "formData" => [
-            "id_persona" => 3, // Cambia a null si quieres probar un INSERT
-            "nombre" => "Elizabeth Zapata Quiceno TEST",
-            "celular" => "3216921887",
-            "correo_electronico" => "admin@tudcard.com",
-            "cargo" => "Lider de Proyecto",
-            "id_empresa" => 1,
-            "link_foto" => "https://tudcard.com/img/Logo_D-Card_ok.jpg",
-            "link_whatsapp" => "https://wa.me/573216921887",
-            "link_facebook" => "https://www.facebook.com/profile.php?id=1000670878...",
-            "link_instagram" => "https://www.instagram.com/eliza.bethzq/",
-            "link_linkedin" => "https://www.linkedin.com/in/elizabeth-zapata/", // Mapeado en test
-            "link_pagina_web" => "https://tudcard.com"
-        ]
-    ];
-    handle_persona_route('POST', $testInput);
-} else {
-    // Si viene de Postman o React (POST)
-    handle_persona_route($method, $input ?? []);
+// ============================================================
+// VERIFICAR QUE LA EMPRESA EXISTA
+// ============================================================
+
+$stmt = $conn->prepare(
+    'SELECT id_empresa
+     FROM Empresa
+     WHERE id_empresa = ?
+     LIMIT 1'
+);
+
+if (!$stmt) {
+    error_log(
+        'Error preparando consulta Empresa: ' .
+        $conn->error
+    );
+
+    error_response(
+        'No fue posible validar la empresa.',
+        500
+    );
 }
-?>
+
+$stmt->bind_param(
+    'i',
+    $id_empresa
+);
+
+if (!$stmt->execute()) {
+    error_log(
+        'Error ejecutando consulta Empresa: ' .
+        $stmt->error
+    );
+
+    $stmt->close();
+
+    error_response(
+        'No fue posible validar la empresa.',
+        500
+    );
+}
+
+$result = $stmt->get_result();
+
+if ($result->num_rows === 0) {
+    $stmt->close();
+
+    error_response(
+        'La empresa seleccionada no existe.',
+        404
+    );
+}
+
+$stmt->close();
+
+// ============================================================
+// VERIFICAR NOMBRE DE USUARIO DUPLICADO
+// ============================================================
+
+$stmt = $conn->prepare(
+    'SELECT id_persona
+     FROM Persona
+     WHERE nombre_usuario_url = ?
+     LIMIT 1'
+);
+
+if (!$stmt) {
+    error_log(
+        'Error preparando consulta slug: ' .
+        $conn->error
+    );
+
+    error_response(
+        'No fue posible validar el nombre de usuario.',
+        500
+    );
+}
+
+$stmt->bind_param(
+    's',
+    $nombre_usuario_url
+);
+
+if (!$stmt->execute()) {
+    error_log(
+        'Error ejecutando consulta slug: ' .
+        $stmt->error
+    );
+
+    $stmt->close();
+
+    error_response(
+        'No fue posible validar el nombre de usuario.',
+        500
+    );
+}
+
+$result = $stmt->get_result();
+
+if ($result->num_rows > 0) {
+    $stmt->close();
+
+    error_response(
+        'El nombre de usuario ya está registrado.',
+        409
+    );
+}
+
+$stmt->close();
+
+// ============================================================
+// INSERTAR PERSONA
+// ============================================================
+
+$sql = '
+    INSERT INTO Persona (
+        nombre,
+        celular,
+        link_foto,
+        cargo,
+        correo_electronico,
+        link_whatsapp,
+        link_facebook,
+        link_instagram,
+        link_linkedin,
+        link_pagina_web,
+        link_dcard,
+        nombre_usuario_url,
+        id_empresa
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+';
+
+$stmt = $conn->prepare($sql);
+
+if (!$stmt) {
+    error_log(
+        'Error preparando INSERT Persona: ' .
+        $conn->error
+    );
+
+    error_response(
+        'No fue posible preparar el registro.',
+        500
+    );
+}
+
+$stmt->bind_param(
+    'ssssssssssssi',
+    $nombre,
+    $celular,
+    $link_foto,
+    $cargo,
+    $correo_electronico,
+    $link_whatsapp,
+    $link_facebook,
+    $link_instagram,
+    $link_linkedin,
+    $link_pagina_web,
+    $link_dcard,
+    $nombre_usuario_url,
+    $id_empresa
+);
+
+// ============================================================
+// EJECUTAR INSERT
+// ============================================================
+
+if (!$stmt->execute()) {
+    error_log(
+        'Error insertando Persona: ' .
+        $stmt->error
+    );
+
+    $stmt->close();
+
+    error_response(
+        'No fue posible registrar la persona.',
+        500
+    );
+}
+
+$id_persona = $conn->insert_id;
+
+$stmt->close();
+
+// ============================================================
+// RESPUESTA EXITOSA
+// ============================================================
+
+json_response(
+    [
+        'message' => 'Persona registrada correctamente.',
+        'data' => [
+            'id_persona' => $id_persona,
+            'nombre_usuario_url' => $nombre_usuario_url,
+            'id_empresa' => $id_empresa,
+        ],
+    ],
+    201
+);
