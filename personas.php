@@ -463,68 +463,468 @@ function handle_personas_route(string $method, array $segments): void
     }
 
     /*
-     * ============================================================
-     * PUT /api/personas/{id}
-     * ============================================================
+ * ============================================================
+ * PUT /api/personas/{id_persona}
+ * Actualizar una persona
+ * ============================================================
+ */
+elseif (
+    count($segments) === 2 &&
+    ctype_digit($segments[1]) &&
+    $method === 'PUT'
+) {
+
+    $id_persona = (int) $segments[1];
+
+    if ($id_persona <= 0) {
+        error_response(
+            'El ID de la persona no es válido.',
+            400
+        );
+    }
+
+    $data = get_request_json();
+
+    /*
+     * --------------------------------------------------------
+     * Campos obligatorios
+     * --------------------------------------------------------
      */
-    elseif (
-        count($segments) === 2 &&
-        is_numeric($segments[1]) &&
-        $method === 'PUT'
-    ) {
 
-        $id = (int) $segments[1];
+    $required = [
+        'nombre_usuario_url',
+        'id_empresa'
+    ];
 
-        $data = get_request_json();
-
-        $stmt = $conn->prepare(
-            'UPDATE Persona SET
-                nombre = ?,
-                celular = ?,
-                link_foto = ?,
-                cargo = ?,
-                correo_electronico = ?,
-                link_whatsapp = ?,
-                link_facebook = ?,
-                link_instagram = ?,
-                link_linkedin = ?,
-                link_pagina_web = ?,
-                nombre_usuario_url = ?
-            WHERE id = ?'
-        );
-
-        $stmt->bind_param(
-            'sssssssssssi',
-            $data['nombre'],
-            $data['celular'],
-            $data['link_foto'],
-            $data['cargo'],
-            $data['correo_electronico'],
-            $data['link_whatsapp'],
-            $data['link_facebook'],
-            $data['link_instagram'],
-            $data['link_linkedin'],
-            $data['link_pagina_web'],
-            $data['nombre_usuario_url'],
-            $id
-        );
-
-        if ($stmt->execute()) {
-            json_response([
-                'message' => 'Persona actualizada correctamente.'
-            ]);
-        } else {
-            error_log(
-                'Error UPDATE Persona: '
-                . $stmt->error
-            );
-
+    foreach ($required as $field) {
+        if (
+            !array_key_exists($field, $data) ||
+            $data[$field] === null ||
+            (
+                is_string($data[$field]) &&
+                trim($data[$field]) === ''
+            )
+        ) {
             error_response(
-                'No fue posible actualizar la persona.',
-                500
+                "Campo requerido: {$field}",
+                400
             );
         }
     }
+
+    /*
+     * --------------------------------------------------------
+     * Validar id_empresa
+     * --------------------------------------------------------
+     */
+
+    $id_empresa = filter_var(
+        $data['id_empresa'],
+        FILTER_VALIDATE_INT
+    );
+
+    if ($id_empresa === false || $id_empresa <= 0) {
+        error_response(
+            'id_empresa debe ser un número entero válido.',
+            400
+        );
+    }
+
+    /*
+     * --------------------------------------------------------
+     * Obtener campos
+     * --------------------------------------------------------
+     */
+
+    $nombre = get_optional_string($data, 'nombre');
+    $celular = get_optional_string($data, 'celular');
+    $link_foto = get_optional_string($data, 'link_foto');
+    $cargo = get_optional_string($data, 'cargo');
+
+    $correo_electronico = get_optional_string(
+        $data,
+        'correo_electronico'
+    );
+
+    $link_whatsapp = get_optional_string(
+        $data,
+        'link_whatsapp'
+    );
+
+    $link_facebook = get_optional_string(
+        $data,
+        'link_facebook'
+    );
+
+    $link_instagram = get_optional_string(
+        $data,
+        'link_instagram'
+    );
+
+    $link_linkedin = get_optional_string(
+        $data,
+        'link_linkedin'
+    );
+
+    $link_pagina_web = get_optional_string(
+        $data,
+        'link_pagina_web'
+    );
+
+    $link_dcard = get_optional_string(
+        $data,
+        'link_dcard'
+    );
+
+    $nombre_usuario_url = trim(
+        (string) $data['nombre_usuario_url']
+    );
+
+    /*
+     * --------------------------------------------------------
+     * Validar nombre_usuario_url
+     * --------------------------------------------------------
+     */
+
+    if (mb_strlen($nombre_usuario_url) > 255) {
+        error_response(
+            'nombre_usuario_url no puede superar los 255 caracteres.',
+            400
+        );
+    }
+
+    if (
+        !preg_match(
+            '/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
+            $nombre_usuario_url
+        )
+    ) {
+        error_response(
+            'nombre_usuario_url contiene caracteres no permitidos.',
+            400
+        );
+    }
+
+    /*
+     * --------------------------------------------------------
+     * Validar correo
+     * --------------------------------------------------------
+     */
+
+    if (
+        $correo_electronico !== null &&
+        !filter_var(
+            $correo_electronico,
+            FILTER_VALIDATE_EMAIL
+        )
+    ) {
+        error_response(
+            'El correo electrónico no tiene un formato válido.',
+            400
+        );
+    }
+
+    /*
+     * --------------------------------------------------------
+     * Validar URLs
+     * --------------------------------------------------------
+     */
+
+    $url_fields = [
+        'link_foto' => $link_foto,
+        'link_whatsapp' => $link_whatsapp,
+        'link_facebook' => $link_facebook,
+        'link_instagram' => $link_instagram,
+        'link_linkedin' => $link_linkedin,
+        'link_pagina_web' => $link_pagina_web,
+        'link_dcard' => $link_dcard
+    ];
+
+    foreach ($url_fields as $field => $url) {
+
+        if (
+            $url !== null &&
+            !filter_var($url, FILTER_VALIDATE_URL)
+        ) {
+            error_response(
+                "El campo {$field} debe contener una URL válida.",
+                400
+            );
+        }
+    }
+
+    /*
+     * --------------------------------------------------------
+     * Verificar que la persona exista
+     * --------------------------------------------------------
+     */
+
+    $stmt_persona = $conn->prepare(
+        'SELECT id_persona
+         FROM Persona
+         WHERE id_persona = ?
+         LIMIT 1'
+    );
+
+    if (!$stmt_persona) {
+
+        error_log(
+            'Error preparando consulta Persona: '
+            . $conn->error
+        );
+
+        error_response(
+            'No fue posible validar la persona.',
+            500
+        );
+    }
+
+    $stmt_persona->bind_param(
+        'i',
+        $id_persona
+    );
+
+    if (!$stmt_persona->execute()) {
+
+        error_log(
+            'Error ejecutando consulta Persona: '
+            . $stmt_persona->error
+        );
+
+        $stmt_persona->close();
+
+        error_response(
+            'No fue posible validar la persona.',
+            500
+        );
+    }
+
+    $result_persona = $stmt_persona->get_result();
+
+    if (!$result_persona->fetch_assoc()) {
+
+        $stmt_persona->close();
+
+        error_response(
+            'La persona no existe.',
+            404
+        );
+    }
+
+    $stmt_persona->close();
+
+    /*
+     * --------------------------------------------------------
+     * Verificar que la empresa exista
+     * --------------------------------------------------------
+     */
+
+    $stmt_empresa = $conn->prepare(
+        'SELECT id_empresa
+         FROM Empresa
+         WHERE id_empresa = ?
+         LIMIT 1'
+    );
+
+    if (!$stmt_empresa) {
+
+        error_log(
+            'Error preparando consulta Empresa: '
+            . $conn->error
+        );
+
+        error_response(
+            'No fue posible validar la empresa.',
+            500
+        );
+    }
+
+    $stmt_empresa->bind_param(
+        'i',
+        $id_empresa
+    );
+
+    if (!$stmt_empresa->execute()) {
+
+        error_log(
+            'Error ejecutando consulta Empresa: '
+            . $stmt_empresa->error
+        );
+
+        $stmt_empresa->close();
+
+        error_response(
+            'No fue posible validar la empresa.',
+            500
+        );
+    }
+
+    $result_empresa = $stmt_empresa->get_result();
+
+    if (!$result_empresa->fetch_assoc()) {
+
+        $stmt_empresa->close();
+
+        error_response(
+            'La empresa indicada no existe.',
+            404
+        );
+    }
+
+    $stmt_empresa->close();
+
+    /*
+     * --------------------------------------------------------
+     * Verificar nombre_usuario_url duplicado
+     *
+     * Se excluye la persona que estamos actualizando.
+     * --------------------------------------------------------
+     */
+
+    $stmt_slug = $conn->prepare(
+        'SELECT id_persona
+         FROM Persona
+         WHERE nombre_usuario_url = ?
+         AND id_persona <> ?
+         LIMIT 1'
+    );
+
+    if (!$stmt_slug) {
+
+        error_log(
+            'Error preparando validación de nombre_usuario_url: '
+            . $conn->error
+        );
+
+        error_response(
+            'No fue posible validar el nombre de usuario.',
+            500
+        );
+    }
+
+    $stmt_slug->bind_param(
+        'si',
+        $nombre_usuario_url,
+        $id_persona
+    );
+
+    if (!$stmt_slug->execute()) {
+
+        error_log(
+            'Error ejecutando validación de nombre_usuario_url: '
+            . $stmt_slug->error
+        );
+
+        $stmt_slug->close();
+
+        error_response(
+            'No fue posible validar el nombre de usuario.',
+            500
+        );
+    }
+
+    $result_slug = $stmt_slug->get_result();
+
+    if ($result_slug->fetch_assoc()) {
+
+        $stmt_slug->close();
+
+        error_response(
+            'El nombre_usuario_url ya está registrado por otra persona.',
+            409
+        );
+    }
+
+    $stmt_slug->close();
+
+    /*
+     * --------------------------------------------------------
+     * UPDATE
+     * --------------------------------------------------------
+     */
+
+    $stmt = $conn->prepare(
+        'UPDATE Persona SET
+            nombre = ?,
+            celular = ?,
+            link_foto = ?,
+            cargo = ?,
+            correo_electronico = ?,
+            link_whatsapp = ?,
+            link_facebook = ?,
+            link_instagram = ?,
+            link_linkedin = ?,
+            link_pagina_web = ?,
+            link_dcard = ?,
+            nombre_usuario_url = ?,
+            id_empresa = ?
+         WHERE id_persona = ?'
+    );
+
+    if (!$stmt) {
+
+        error_log(
+            'Error preparando UPDATE Persona: '
+            . $conn->error
+        );
+
+        error_response(
+            'No fue posible preparar la actualización de la persona.',
+            500
+        );
+    }
+
+    $stmt->bind_param(
+        'ssssssssssssii',
+        $nombre,
+        $celular,
+        $link_foto,
+        $cargo,
+        $correo_electronico,
+        $link_whatsapp,
+        $link_facebook,
+        $link_instagram,
+        $link_linkedin,
+        $link_pagina_web,
+        $link_dcard,
+        $nombre_usuario_url,
+        $id_empresa,
+        $id_persona
+    );
+
+    if (!$stmt->execute()) {
+
+        error_log(
+            'Error UPDATE Persona: '
+            . $stmt->error
+        );
+
+        $stmt->close();
+
+        error_response(
+            'No fue posible actualizar la persona.',
+            500
+        );
+    }
+
+    $stmt->close();
+
+    /*
+     * --------------------------------------------------------
+     * Respuesta
+     * --------------------------------------------------------
+     */
+
+    json_response([
+        'success' => true,
+        'message' => 'Persona actualizada correctamente.',
+        'data' => [
+            'id_persona' => $id_persona,
+            'nombre_usuario_url' => $nombre_usuario_url,
+            'id_empresa' => $id_empresa
+        ]
+    ]);
+}
 
     /*
      * ============================================================
@@ -584,17 +984,25 @@ function handle_personas_route(string $method, array $segments): void
         $slug = $segments[2];
 
         $stmt = $conn->prepare(
-            'SELECT
-                nombre,
-                celular,
-                link_foto,
-                cargo,
-                correo_electronico,
-                link_whatsapp,
-                link_linkedin
-             FROM Persona
-             WHERE nombre_usuario_url = ?'
-        );
+        'SELECT
+            id_persona,
+            nombre_usuario_url,
+            id_empresa,
+            nombre,
+            celular,
+            link_foto,
+            cargo,
+            correo_electronico,
+            link_whatsapp,
+            link_facebook,
+            link_instagram,
+            link_linkedin,
+            link_pagina_web,
+            link_dcard
+        FROM Persona
+        WHERE nombre_usuario_url = ?
+        LIMIT 1'
+);
 
         $stmt->bind_param(
             's',
